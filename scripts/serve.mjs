@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const args = process.argv.slice(2);
@@ -24,23 +24,51 @@ const types = {
   '.webmanifest': 'application/manifest+json'
 };
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://127.0.0.1');
-  let pathname = decodeURIComponent(url.pathname);
-  if (pathname.endsWith('/')) pathname += 'index.html';
-  const file = normalize(join(root, pathname));
-  if (!file.startsWith(root) || !existsSync(file) || !statSync(file).isFile()) {
-    res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-    res.end('not found');
-    return;
+export function resolveRequestPath(baseRoot, requestUrl) {
+  const base = resolve(baseRoot);
+  let pathname;
+  try {
+    const raw = String(requestUrl || '/');
+    const queryAt = raw.indexOf('?');
+    const hashAt = raw.indexOf('#');
+    let end = raw.length;
+    if (queryAt !== -1) end = Math.min(end, queryAt);
+    if (hashAt !== -1) end = Math.min(end, hashAt);
+    const rawPath = raw.slice(0, end);
+    if (!rawPath.startsWith('/')) return null;
+    pathname = decodeURIComponent(rawPath);
+  } catch {
+    return null;
   }
-  res.writeHead(200, {
-    'content-type': types[extname(file).toLowerCase()] || 'application/octet-stream',
-    'cache-control': 'no-store'
-  });
-  createReadStream(file).pipe(res);
-});
+  if (pathname.includes('\0') || pathname.includes('\\')) return null;
+  if (pathname.endsWith('/')) pathname += 'index.html';
+  const file = resolve(base, `.${pathname}`);
+  const boundary = base.endsWith(sep) ? base : `${base}${sep}`;
+  if (file !== base && !file.startsWith(boundary)) return null;
+  return file;
+}
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`StudySplit serving at http://127.0.0.1:${server.address().port}/`);
-});
+export function createStaticServer(baseRoot = root) {
+  const base = resolve(baseRoot);
+  return http.createServer((req, res) => {
+    const file = resolveRequestPath(base, req.url);
+    if (!file || !existsSync(file) || !statSync(file).isFile()) {
+      res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': types[extname(file).toLowerCase()] || 'application/octet-stream',
+      'cache-control': 'no-store'
+    });
+    createReadStream(file).pipe(res);
+  });
+}
+
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+if (isDirectRun) {
+  const server = createStaticServer(root);
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`StudySplit serving at http://127.0.0.1:${server.address().port}/`);
+  });
+}

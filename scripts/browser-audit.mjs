@@ -423,7 +423,7 @@ async function auditViewport(browserWs, serverPort, viewport) {
       scrollW: document.documentElement.scrollWidth,
       innerW: window.innerWidth
     }))()`);
-    check(`${tag} sample splits into nine cards through the on-device leg`, onDevice.cards === 9 && onDevice.leg === 'on-device' && onDevice.reason.includes('forced-on-device'), JSON.stringify(onDevice));
+    check(`${tag} sample splits into nine cards through the on-device leg`, onDevice.cards === 9 && onDevice.leg === 'on-device' && onDevice.reason.includes('forced the on-device path'), JSON.stringify(onDevice));
     check(`${tag} duplicate collapse and route history render`, onDevice.stats.includes('1 duplicate collapsed') && onDevice.history === 1, onDevice.stats);
     check(`${tag} local privacy state renders for the on-device run`, onDevice.privacyShown && onDevice.laneActive, `privacy=${onDevice.privacyShown} lane=${onDevice.laneActive}`);
     check(`${tag} export and print controls enable after a deck render`, onDevice.exportEnabled && onDevice.printEnabled, `export=${onDevice.exportEnabled} print=${onDevice.printEnabled}`);
@@ -490,7 +490,7 @@ async function auditViewport(browserWs, serverPort, viewport) {
       laneActive: document.getElementById('lane-cloud').classList.contains('active-cloud'),
       history: document.querySelectorAll('#run-history li').length
     }))()`);
-    check(`${tag} cloud fallback route renders a second deck`, cloud.cards === 9 && cloud.leg === 'cloud' && cloud.reason.includes('forced-cloud') && cloud.history === 2, JSON.stringify(cloud));
+    check(`${tag} cloud fallback route renders a second deck`, cloud.cards === 9 && cloud.leg === 'cloud' && cloud.reason.includes('forced the cloud fallback path') && cloud.history === 2, JSON.stringify(cloud));
     check(`${tag} cloud route activates the cloud lane without the local privacy badge`, cloud.privacyHidden && cloud.laneActive, `hidden=${cloud.privacyHidden} lane=${cloud.laneActive}`);
     await capture(cdp, viewport, 'cloud-deck');
 
@@ -520,15 +520,19 @@ async function auditViewport(browserWs, serverPort, viewport) {
       scrollW: document.documentElement.scrollWidth,
       bodyScrollW: document.body.scrollWidth,
       innerW: window.innerWidth,
+      gridClientW: document.getElementById('card-grid').clientWidth,
+      gridScrollW: document.getElementById('card-grid').scrollWidth,
       overflowingCards: Array.from(document.querySelectorAll('.flashcard')).filter((card) => card.scrollWidth > card.clientWidth + 1).length,
       overflowingText: Array.from(document.querySelectorAll('.flashcard h3, .flashcard p')).filter((el) => el.scrollWidth > el.clientWidth + 1).length
     }))()`);
     check(`${tag} pasted markup never executes or becomes elements`, edge.fired === false && edge.scripts === 0 && edge.imgs === 0, `fired=${edge.fired} scripts=${edge.scripts} imgs=${edge.imgs}`);
     check(`${tag} pasted markup remains visible as literal text`, edge.text.includes('onerror') || edge.text.includes('<img'), edge.text.slice(0, 100));
-    check(`${tag} long unbroken card text cannot overflow horizontally`, edge.scrollW <= edge.innerW && edge.bodyScrollW <= edge.innerW && edge.overflowingCards === 0 && edge.overflowingText === 0, JSON.stringify({
+    check(`${tag} long unbroken card text cannot overflow horizontally`, edge.scrollW <= edge.innerW && edge.bodyScrollW <= edge.innerW && edge.gridScrollW <= edge.gridClientW + 1 && edge.overflowingCards === 0 && edge.overflowingText === 0, JSON.stringify({
       scrollW: edge.scrollW,
       bodyScrollW: edge.bodyScrollW,
       innerW: edge.innerW,
+      gridClientW: edge.gridClientW,
+      gridScrollW: edge.gridScrollW,
       overflowingCards: edge.overflowingCards,
       overflowingText: edge.overflowingText
     }));

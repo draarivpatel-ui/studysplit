@@ -234,9 +234,11 @@ async function probeStatus(port, requestPath) {
   });
 }
 
-async function launchBrowser() {
-  const executable = findBrowserExecutable();
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'studysplit-chrome-'));
+export async function launchBrowser(options = {}) {
+  const executable = options.executable ?? findBrowserExecutable();
+  const profile = options.profile ?? fs.mkdtempSync(path.join(os.tmpdir(), 'studysplit-chrome-'));
+  const startupTimeoutMs = options.startupTimeoutMs ?? 20000;
+  const spawnBrowser = options.spawn ?? spawn;
   const args = [
     '--headless=new',
     '--remote-debugging-port=0',
@@ -253,30 +255,38 @@ async function launchBrowser() {
     '--hide-scrollbars',
     'about:blank'
   ];
-  const child = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  child.stdout.resume();
-  const browserWebSocketUrl = await new Promise((resolve, reject) => {
-    let stderr = '';
-    const timer = setTimeout(() => reject(new Error('no DevTools URL within 20 seconds')), 20000);
-    const onData = (chunk) => {
-      stderr += chunk.toString();
-      const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) {
+  let child = null;
+  try {
+    child = spawnBrowser(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.resume();
+    const browserWebSocketUrl = await new Promise((resolve, reject) => {
+      let stderr = '';
+      const finish = (callback, value) => {
         clearTimeout(timer);
-        resolve(match[1]);
-      }
-    };
-    child.stderr.on('data', onData);
-    child.once('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
+        child.stderr.off('data', onData);
+        child.off('error', onError);
+        child.off('exit', onExit);
+        callback(value);
+      };
+      const succeed = (url) => finish(resolve, url);
+      const fail = (error) => finish(reject, error);
+      const timer = setTimeout(() => fail(new Error(`no DevTools URL within ${startupTimeoutMs / 1000} seconds`)), startupTimeoutMs);
+      const onData = (chunk) => {
+        stderr += chunk.toString();
+        const match = stderr.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) succeed(match[1]);
+      };
+      const onError = (error) => fail(error);
+      const onExit = (code, signal) => fail(new Error(`browser exited before DevTools was ready, code ${code}, signal ${signal}`));
+      child.stderr.on('data', onData);
+      child.once('error', onError);
+      child.once('exit', onExit);
     });
-    child.once('exit', (code, signal) => {
-      clearTimeout(timer);
-      reject(new Error(`browser exited before DevTools was ready, code ${code}, signal ${signal}`));
-    });
-  });
-  return { child, profile, browserWebSocketUrl, executable };
+    return { child, profile, browserWebSocketUrl, executable };
+  } catch (error) {
+    await stopBrowser({ child, profile });
+    throw error;
+  }
 }
 
 async function createPageTarget(browserWebSocketUrl, url) {
@@ -288,17 +298,53 @@ async function createPageTarget(browserWebSocketUrl, url) {
   return response.json();
 }
 
-async function stopBrowser(browser) {
-  if (!browser) return;
-  if (browser.child.exitCode === null) {
-    browser.child.kill('SIGTERM');
-    const exited = await Promise.race([
-      new Promise((resolve) => browser.child.once('exit', () => resolve(true))),
-      delay(1500).then(() => false)
-    ]);
-    if (!exited && browser.child.exitCode === null) browser.child.kill('SIGKILL');
+async function removeBrowserProfile(profile) {
+  let lastError = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      fs.rmSync(profile, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['ENOTEMPTY', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code) || attempt === 7) break;
+      await delay(100 * (attempt + 1));
+    }
   }
-  fs.rmSync(browser.profile, { recursive: true, force: true });
+  throw lastError;
+}
+
+function waitForChildExit(child, timeoutMs) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.off('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    child.once('exit', onExit);
+  });
+}
+
+function childIsRunning(child) {
+  return child && child.pid !== undefined && child.exitCode === null && child.signalCode === null;
+}
+
+export async function stopBrowser(browser) {
+  if (!browser) return;
+  const child = browser.child;
+  if (childIsRunning(child)) {
+    const terminated = waitForChildExit(child, 1500);
+    child.kill('SIGTERM');
+    const exited = await terminated;
+    if (!exited && childIsRunning(child)) {
+      const killed = waitForChildExit(child, 1500);
+      child.kill('SIGKILL');
+      await killed;
+    }
+  }
+  await removeBrowserProfile(browser.profile);
 }
 
 async function capture(cdp, viewport, name) {
@@ -549,9 +595,11 @@ async function auditViewport(browserWs, serverPort, viewport) {
 }
 
 async function main() {
-  const serverInfo = await startServer();
+  let serverInfo = null;
   let browser = null;
+  const cleanupErrors = [];
   try {
+    serverInfo = await startServer();
     check('static server refuses encoded path traversal', await probeStatus(serverInfo.port, '/%2e%2e/%2e%2e/etc/passwd') === 404);
     check('static server refuses malformed percent encoding', await probeStatus(serverInfo.port, '/%ZZ') === 404);
     browser = await launchBrowser();
@@ -561,10 +609,23 @@ async function main() {
   } catch (error) {
     check('browser audit completed without a harness crash', false, error instanceof Error ? error.message : String(error));
   } finally {
-    await stopBrowser(browser);
-    await serverInfo.close();
+    try {
+      await stopBrowser(browser);
+    } catch (error) {
+      cleanupErrors.push(`browser cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (serverInfo) {
+      try {
+        await serverInfo.close();
+      } catch (error) {
+        cleanupErrors.push(`server cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
 
+  for (const detail of cleanupErrors) {
+    check('browser audit cleanup completed', false, detail);
+  }
   const pass = results.filter((result) => result.ok).length;
   console.log('\n=== StudySplit browser audit ===');
   for (const result of results) {

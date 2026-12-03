@@ -383,6 +383,7 @@ select {
   border: 2px solid var(--panel);
 }
 .flashcard {
+  min-width: 0;
   border: 1px solid var(--line-strong);
   border-radius: 14px;
   padding: 15px;
@@ -395,16 +396,19 @@ select {
   gap: 12px;
 }
 .flashcard h3 {
+  min-width: 0;
   margin: 0;
   font-size: 1rem;
   line-height: 1.35;
   letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 .flashcard p {
   margin: 10px 0 0;
   color: var(--muted);
   line-height: 1.5;
   font-size: 0.94rem;
+  overflow-wrap: anywhere;
 }
 .difficulty {
   flex: 0 0 auto;
@@ -474,7 +478,7 @@ select {
     padding: 14px 16px;
     margin: 0 0 12px;
   }
-  .print-card h2 { font-size: 16px; margin: 0 0 8px; color: #111; }
-  .print-card p { font-size: 13px; line-height: 1.45; margin: 0; }
+  .print-card h2 { font-size: 16px; margin: 0 0 8px; color: #111; overflow-wrap: anywhere; }
+  .print-card p { font-size: 13px; line-height: 1.45; margin: 0; overflow-wrap: anywhere; }
   .print-card footer { color: #555; font-size: 11px; margin-top: 10px; }
 }

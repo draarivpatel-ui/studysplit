@@ -2,7 +2,10 @@
 
 Static web app that turns lecture notes into flashcards and makes the hybrid inference route visible. Built during Nov 2026 for #BuildHybridAI.
 
-Live demo: https://aariv.xyz/studysplit/
+- **Live Demo:** [https://draarivpatel-ui.github.io/studysplit/](https://draarivpatel-ui.github.io/studysplit/)
+- **Repository:** [https://github.com/draarivpatel-ui/studysplit](https://github.com/draarivpatel-ui/studysplit)
+- **Devpost submission:** [DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md)
+
 Demo video: https://youtu.be/96Ht-fahf6A
 
 ## What it does

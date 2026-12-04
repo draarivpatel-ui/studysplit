@@ -11,12 +11,12 @@ StudySplit turns lecture notes into atomic flashcards while making hybrid AI rou
 
 ## 60-second judge demo script
 
-- **0:00-0:10** Open the live demo and click **Load sample**. The textarea fills with photosynthesis notes that intentionally include one duplicate sentence.
-- **0:10-0:20** In **Route override**, choose **Force on-device demo**, then click **Split into cards**. The button state changes while the app probes and routes the prompt.
-- **0:20-0:35** In **Route monitor**, point out **On-device** marked active, **Last leg** set to `on-device`, the reason and demo transport, latency, probe state, and the privacy badge reading **Demo calls stayed on the on-device path**. The deck reports 9 cards with 1 duplicate collapsed.
-- **0:35-0:45** Change **Route override** to **Force cloud fallback demo** and click **Split into cards** again. The **Cloud** lane becomes active, **Last leg** changes to `cloud`, and the run history records both lanes.
-- **0:45-0:55** Scroll through the flashcard deck. Each card shows a question, answer, difficulty tag, duplicate count when present, and source-line provenance.
-- **0:55-1:00** Click **Export JSON** to download `studysplit-deck.json`; point out that **Print deck** is enabled for a printable revision copy. Close by explaining that the public deployment uses clearly labeled deterministic demo mode because no Firebase key is shipped.
+- **0:00-0:12** Open the live demo and click **Run 30s Judge Demo**. The above-fold proof card loads a realistic three-exam, fourteen-day crunch, runs the deterministic spaced-split scheduler, and shows completion, balance, spacing, and the day-by-day load chart.
+- **0:12-0:20** Click **Load sample**. The textarea fills with photosynthesis notes that intentionally include one duplicate sentence.
+- **0:20-0:32** In **Route override**, choose **Force on-device demo**, then click **Split into cards**. In **Route monitor**, point out the active on-device lane, reason, latency, probe state, privacy badge, and the deck reporting 9 cards with 1 duplicate collapsed.
+- **0:32-0:42** Change **Route override** to **Force cloud fallback demo** and click **Split into cards** again. The **Cloud** lane becomes active, **Last leg** changes to `cloud`, and the run history records both lanes.
+- **0:42-0:53** Scroll through the flashcard deck. Each card shows a question, answer, difficulty tag, duplicate count when present, and source-line provenance.
+- **0:53-1:00** Click **Export JSON** to download `studysplit-deck.json`; point out that **Print deck** is enabled for a printable revision copy. Close by explaining that the public deployment uses clearly labeled deterministic demo mode because no Firebase key is shipped.
 
 ## Inspiration
 
@@ -51,6 +51,7 @@ Structured output also differs across lanes. The implementation keeps separate o
 ## Accomplishments
 
 - Built a working static flashcard splitter with deterministic fallback behavior.
+- Added a one-click judge proof that schedules three exams across fourteen days, then reports completion, balance, spacing, and daily load without network access.
 - Made hybrid routing a visible product feature instead of an implementation detail.
 - Implemented Firebase AI Logic hybrid wiring with structured output and App Check initialization.
 - Added explicit probe timeout and cloud retry behavior for failure cases.

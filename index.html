@@ -34,6 +34,29 @@
       </nav>
     </header>
 
+    <section class="judge-demo" aria-labelledby="judge-demo-title">
+      <div class="judge-copy">
+        <p class="judge-eyebrow">Deterministic study proof</p>
+        <h2 id="judge-demo-title">Plan the exam crunch before it plans you</h2>
+        <p class="judge-problem">Students facing three exams in fourteen days need proof that every required review session fits without crushing any single day.</p>
+      </div>
+      <button class="primary-button judge-run-button" id="judge-demo-button" type="button">Run 30s Judge Demo</button>
+      <article class="judge-verdict" id="judge-verdict" aria-live="polite" aria-labelledby="judge-verdict-title">
+        <div class="judge-verdict-head">
+          <h3 id="judge-verdict-title">Live balance and completion verdict</h3>
+          <span class="judge-status" id="judge-status" data-state="ready">ready</span>
+        </div>
+        <p class="judge-summary" id="judge-summary">The spaced-split scheduler is ready to price a three-exam, fourteen-day crunch.</p>
+        <dl class="judge-metrics">
+          <div><dt>Completion</dt><dd id="judge-completion">not run</dd></div>
+          <div><dt>Balance</dt><dd id="judge-balance">not run</dd></div>
+          <div><dt>Spacing</dt><dd id="judge-spacing">not run</dd></div>
+          <div><dt>Plan</dt><dd id="judge-plan">not run</dd></div>
+        </dl>
+        <ol class="day-loads" id="day-loads" aria-label="Scheduled minutes by day"></ol>
+      </article>
+    </section>
+
     <main class="workspace">
       <section class="panel input-panel" aria-labelledby="input-title">
         <div class="panel-heading">

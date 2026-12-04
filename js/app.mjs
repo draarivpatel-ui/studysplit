@@ -3,6 +3,7 @@ import { cardsFromModelText } from './core/cards.mjs';
 import { demoGenerate } from './core/demo.mjs';
 import { createHybridRunner, probeOnDeviceCapability, routeReasonText } from './core/router.mjs';
 import { serializeDeckJson, escapeHtml } from './core/export.mjs';
+import { JUDGE_CRUNCH_SCENARIO, planSpacedSplit } from './core/scheduler.mjs';
 import { loadFirebaseConfig, createFirebaseAiEngine } from './firebase-ai.mjs';
 
 const els = {
@@ -29,7 +30,15 @@ const els = {
   cardGrid: document.getElementById('card-grid'),
   exportJson: document.getElementById('export-json'),
   printDeck: document.getElementById('print-deck'),
-  printArea: document.getElementById('print-area')
+  printArea: document.getElementById('print-area'),
+  judgeButton: document.getElementById('judge-demo-button'),
+  judgeStatus: document.getElementById('judge-status'),
+  judgeSummary: document.getElementById('judge-summary'),
+  judgeCompletion: document.getElementById('judge-completion'),
+  judgeBalance: document.getElementById('judge-balance'),
+  judgeSpacing: document.getElementById('judge-spacing'),
+  judgePlan: document.getElementById('judge-plan'),
+  dayLoads: document.getElementById('day-loads')
 };
 
 const state = {
@@ -42,7 +51,8 @@ const state = {
   runs: [],
   deviceInitStarted: false,
   lastOutput: null,
-  lastRoute: null
+  lastRoute: null,
+  judgePlan: null
 };
 
 
@@ -249,6 +259,70 @@ function printDeck() {
   window.print();
 }
 
+function renderJudgeChart(days) {
+  const fragment = document.createDocumentFragment();
+  for (const day of days) {
+    const ratio = day.scheduledMinutes / day.capacityMinutes;
+    const level = Math.max(0, Math.min(10, Math.round(ratio * 10)));
+    const tone = ratio >= 0.8 ? 'high' : ratio >= 0.5 ? 'mid' : '';
+    const item = document.createElement('li');
+    item.className = 'day-load';
+    item.title = `Day ${day.day}: ${day.scheduledMinutes} of ${day.capacityMinutes} minutes scheduled`;
+
+    const number = document.createElement('span');
+    number.className = 'day-load-number';
+    number.textContent = `D${day.day}`;
+    const track = document.createElement('span');
+    track.className = 'load-track';
+    const fill = document.createElement('span');
+    fill.className = `load-fill level-${level}${tone ? ` ${tone}` : ''}`;
+    const minutes = document.createElement('span');
+    minutes.className = 'day-load-minutes';
+    minutes.textContent = `${day.scheduledMinutes}m`;
+
+    track.append(fill);
+    item.append(number, track, minutes);
+    fragment.append(item);
+  }
+  els.dayLoads.replaceChildren(fragment);
+}
+
+function renderJudgeVerdict(plan, elapsedMs) {
+  const verdict = plan.verdict;
+  state.judgePlan = plan;
+  els.judgeStatus.textContent = verdict.status;
+  els.judgeStatus.dataset.state = verdict.status;
+  els.judgeSummary.textContent = `${plan.scenario.title}: ${verdict.completionPercent}% of ${verdict.requiredMinutes} required minutes fit across ${verdict.activeDays} active days. Peak load is ${verdict.peakMinutes}m, spread is ${verdict.spreadMinutes}m, and the optimizer finished in ${elapsedMs.toFixed(1)} ms.`;
+  els.judgeCompletion.textContent = `${verdict.completionPercent}%`;
+  els.judgeBalance.textContent = `${verdict.balanceScore}/100`;
+  els.judgeSpacing.textContent = `${verdict.spacingScore}/100`;
+  els.judgePlan.textContent = `${verdict.sessionCount} sessions | ${verdict.scheduledMinutes} min`;
+  renderJudgeChart(plan.days);
+}
+
+async function runJudgeDemo() {
+  if (els.judgeButton.disabled) return;
+  els.judgeButton.disabled = true;
+  els.judgeButton.textContent = 'Running scheduler...';
+  els.judgeStatus.textContent = 'running';
+  els.judgeStatus.dataset.state = 'running';
+  els.judgeSummary.textContent = 'Loading Biology, Chemistry, and Calculus deadlines into the deterministic spaced-split scheduler.';
+
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const started = performance.now();
+    const plan = planSpacedSplit(JUDGE_CRUNCH_SCENARIO);
+    renderJudgeVerdict(plan, performance.now() - started);
+  } catch (error) {
+    els.judgeStatus.textContent = 'review';
+    els.judgeStatus.dataset.state = 'review';
+    els.judgeSummary.textContent = `The scheduler could not complete the crunch scenario. ${error.message || error}`;
+  } finally {
+    els.judgeButton.disabled = false;
+    els.judgeButton.textContent = 'Run 30s Judge Demo';
+  }
+}
+
 function ensureDeviceInitialization() {
   if (state.deviceInitStarted || !state.engine) return;
   state.deviceInitStarted = true;
@@ -329,6 +403,7 @@ async function init() {
   els.split.addEventListener('click', splitNotes);
   els.exportJson.addEventListener('click', downloadJson);
   els.printDeck.addEventListener('click', printDeck);
+  els.judgeButton.addEventListener('click', runJudgeDemo);
   els.routeForce.addEventListener('change', renderInitialProbe);
 
   try {
@@ -361,7 +436,9 @@ async function init() {
   window.__studysplit = {
     state,
     probe: () => probeWithTimeout(),
-    split: splitNotes
+    split: splitNotes,
+    runJudgeDemo,
+    getJudgePlan: () => state.judgePlan
   };
 
   if (params.get('autorun') === '1') {
